@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bonggang Bayong Raffle!</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chewy&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            background-color: #fefce8;
+            background-image: radial-gradient(#fde047 2px, transparent 2px), radial-gradient(#fde047 2px, transparent 2px);
+            background-size: 40px 40px;
+            background-position: 0 0, 20px 20px;
+            overflow-x: hidden;
+            overscroll-behavior: none; 
+            padding-bottom: 100px;
+        }
+
+        h1, h2, .fun-font {
+            font-family: 'Chewy', cursive;
+        }
+
+        /* Bayong Container */
+        .scene {
+            perspective: 1000px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+
+        /* The Bayong (Bag) */
+        .bayong {
+            width: 110px;
+            height: 140px;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            cursor: pointer;
+        }
+
+        /* Responsive sizing */
+        @media (min-width: 640px) { .bayong { width: 130px; height: 160px; } }
+
+        .bayong:hover { transform: translateY(-5px) rotate(-2deg); }
+        .bayong.opened { transform: scale(0.9); pointer-events: none; }
+        .bayong.disabled { opacity: 0.5; filter: grayscale(0.8); pointer-events: none; }
+
+        /* Handle of the Bayong */
+        .handle {
+            position: absolute;
+            top: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 40px;
+            border: 6px solid #b45309; /* Brown handle */
+            border-radius: 50% 50% 0 0;
+            border-bottom: 0;
+            z-index: 1;
+            transition: transform 0.3s;
+        }
+        
+        .bayong:hover .handle { transform: translateX(-50%) scaleY(1.1); }
+
+        /* The Bag Body (Front) */
+        .bayong-body {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(45deg, rgba(0,0,0,0.05) 0px, rgba(0,0,0,0.05) 10px, transparent 10px, transparent 20px),
+                        repeating-linear-gradient(-45deg, rgba(0,0,0,0.05) 0px, rgba(0,0,0,0.05) 10px, transparent 10px, transparent 20px);
+            /* Dynamic colors handled by JS */
+            border-radius: 4px 4px 12px 12px;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2);
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.3s, transform 0.4s;
+            transform-origin: bottom center;
+        }
+
+        .bayong.opened .bayong-body {
+            transform: translateY(100px) scale(0.8);
+            opacity: 0;
+        }
+
+        .bayong.opened .handle { opacity: 0; }
+
+        /* The Prize Card (Hidden Inside) */
+        .prize-card {
+            position: absolute;
+            top: 0;
+            left: 5px;
+            right: 5px;
+            bottom: 5px;
+            background: white;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 8px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.05);
+            transform: scale(0.8);
+            opacity: 0;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 1;
+        }
+
+        .bayong.opened .prize-card {
+            transform: scale(1) translateY(-10px);
+            opacity: 1;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2);
+            z-index: 10;
+        }
+
+        /* Modal & Effects */
+        #celebration-overlay { background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(4px); }
+        
+        .item-row { animation: slideIn 0.4s ease-out forwards; opacity: 0; transform: translateX(-20px); }
+        @keyframes slideIn { to { opacity: 1; transform: translateX(0); } }
+
+        /* Floating backgrounds */
+        @keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-15px) rotate(5deg); } }
+        .floater { animation: float 6s ease-in-out infinite; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-6 text-gray-800 relative selection:bg-yellow-200">
+
+    <!-- Decorative Elements -->
+    <div class="fixed top-10 left-10 text-5xl opacity-20 floater pointer-events-none">🥬</div>
+    <div class="fixed bottom-20 right-10 text-6xl opacity-20 floater pointer-events-none" style="animation-delay: 1s">🐟</div>
+    <div class="fixed top-1/2 right-4 text-4xl opacity-20 floater pointer-events-none" style="animation-delay: 2s">🥭</div>
+
+    <!-- Sticky Basket/Scoreboard -->
+    <div class="sticky top-4 z-40 bg-white/95 backdrop-blur shadow-xl rounded-2xl px-4 py-3 mb-6 w-[95%] max-w-lg border-b-4 border-orange-400 flex flex-col">
+        <div class="flex justify-between items-center mb-2">
+            <div>
+                <span class="text-xs text-orange-600 font-bold uppercase tracking-wider">Your Palengke Basket</span>
+                <div class="flex gap-1 mt-1 text-sm font-bold text-gray-400" id="picks-tracker">
+                    Picks Left: <span id="picks-count" class="text-orange-600 text-xl">2</span>
+                </div>
+            </div>
+            <button onclick="resetGame()" class="text-xs bg-orange-100 text-orange-700 px-3 py-1 rounded-full hover:bg-orange-200 transition-colors">Reset</button>
+        </div>
+        <!-- Haul List (Mini) -->
+        <div id="mini-haul" class="flex gap-2 overflow-x-auto pb-1 min-h-[40px]">
+            <span class="text-gray-400 italic text-sm self-center">Your items will appear here...</span>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <div class="text-center z-10 mb-8 px-4">
+        <h1 class="text-4xl md:text-6xl text-orange-600 mb-2 drop-shadow-sm -rotate-2">Bonggang Bayong!</h1>
+        <p class="text-lg text-gray-600 font-bold">Pick 2 bags. Try to find the Grand Prize!</p>
+    </div>
+
+    <!-- Game Grid -->
+    <div class="container max-w-5xl px-4 mb-12">
+        <div id="game-grid" class="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-5 gap-y-10 gap-x-4 justify-items-center">
+            <!-- Bayongs inserted here -->
+        </div>
+    </div>
+
+    <!-- Celebration Modal -->
+    <div id="celebration-overlay" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 opacity-0 transition-opacity duration-500">
+        <div class="bg-white rounded-3xl shadow-2xl p-6 md:p-8 max-w-md w-full text-center transform scale-90 transition-transform duration-300 relative overflow-hidden" id="modal-content">
+            
+            <div class="relative z-10">
+                <div class="text-6xl mb-2 animate-bounce">🛍️</div>
+                <h2 class="text-3xl text-orange-500 mb-1 fun-font">Hakot Complete!</h2>
+                <p class="text-gray-400 text-sm mb-6 uppercase tracking-wider font-bold">Here is your haul</p>
+                
+                <!-- Final List -->
+                <div id="final-list" class="bg-yellow-50 rounded-xl p-4 mb-6 border-2 border-yellow-100 text-left space-y-3 max-h-[300px] overflow-y-auto">
+                    <!-- Items go here -->
+                </div>
+
+                <div class="flex gap-2">
+                    <button onclick="resetGame()" class="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-6 rounded-xl transition-all hover:shadow-lg transform active:scale-95 text-lg">
+                        Play Again 🔄
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // The 20 Funny/Weird Prizes - UPDATED WITH GRAND PRIZE
+        const prizeList = [
+            { name: "GRAND PRIZE: 50kg Rice", emoji: "🌾", desc: "You are rich now!" },
+            { name: "1pc. Siling Labuyo", emoji: "🌶️", desc: "Small but terrible." },
+            { name: "Ice Cream Container", emoji: "🐟", desc: "It contains frozen fish." },
+            { name: "Tabo (Dipper)", emoji: "🛁", desc: "Essential bathroom gear." },
+            { name: "Left Slipper (Tsinelas)", emoji: "🩴", desc: "Find the right one next time." },
+            { name: "1 Pack Vetsin", emoji: "🧂", desc: "Make it savory." },
+            { name: "3pcs. Calamansi", emoji: "🍋", desc: "Very sour." },
+            { name: "Empty Biscuit Tin", emoji: "🧵", desc: "Contains sewing kit." },
+            { name: "Dried Mango Crumbs", emoji: "🥭", desc: "Just the edges." },
+            { name: "Generic Sachet Shampoo", emoji: "🧴", desc: "Very fragrant." },
+            { name: "1/4 Manok", emoji: "🍗", desc: "Salamat Dok!" },
+            { name: "Tuyo (Dried Fish)", emoji: "🐟", desc: "Best breakfast." },
+            { name: "Pancit Canton", emoji: "🍜", desc: "Kalamansi flavor only." },
+            { name: "Plastic Balloon", emoji: "🎈", desc: "Smells like childhood." },
+            { name: "Chocnut", emoji: "🍫", desc: "Crumbs everywhere." },
+            { name: "Magic Sarap", emoji: "✨", desc: "Secret ingredient." },
+            { name: "Kangkong", emoji: "🥬", desc: "Fresh from the swamp." },
+            { name: "Bagoong Alamang", emoji: "🦐", desc: "Salty goodness." },
+            { name: "Lumpia Wrapper", emoji: "🫔", desc: "No filling included." },
+            { name: "Good Job Sticker", emoji: "⭐", desc: "You tried your best." }
+        ];
+
+        // Bayong Colors (Tailwind classes for gradients/colors)
+        const bagColors = [
+            'from-green-400 to-green-600',
+            'from-blue-400 to-blue-600',
+            'from-red-400 to-red-600',
+            'from-purple-400 to-purple-600',
+            'from-pink-400 to-pink-600',
+            'from-orange-400 to-orange-600',
+            'from-yellow-400 to-yellow-600',
+            'from-teal-400 to-teal-600'
+        ];
+
+        let shuffledPrizes = [];
+        let myHaul = [];
+        let picksLeft = 2;
+        let gameActive = true;
+
+        const grid = document.getElementById('game-grid');
+        const miniHaul = document.getElementById('mini-haul');
+        const picksCount = document.getElementById('picks-count');
+
+        function initGame() {
+            gameActive = true;
+            picksLeft = 2;
+            myHaul = [];
+            shuffledPrizes = [...prizeList].sort(() => Math.random() - 0.5);
+            
+            // Reset UI
+            grid.innerHTML = '';
+            miniHaul.innerHTML = '<span class="text-gray-400 italic text-sm self-center">Your items will appear here...</span>';
+            picksCount.innerText = picksLeft;
+            
+            // Hide Modal
+            const overlay = document.getElementById('celebration-overlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('opacity-100');
+            document.getElementById('modal-content').classList.remove('scale-100');
+
+            // Generate Grid
+            shuffledPrizes.forEach((prize, index) => {
+                // Random color for the bag
+                const colorClass = bagColors[Math.floor(Math.random() * bagColors.length)];
+                
+                const scene = document.createElement('div');
+                scene.className = 'scene';
+                
+                scene.innerHTML = `
+                    <div class="bayong group" id="bayong-${index}" onclick="openBag(${index})">
+                        <div class="handle bg-amber-700"></div>
+                        <div class="bayong-body bg-gradient-to-br ${colorClass}">
+                            <!-- Weave Pattern Overlay -->
+                            <div class="absolute inset-0 opacity-20 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPgo8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiBmaWxsPSIjZmZmIi8+CjxwYXRoIGQ9Ik0wIDBMOCA4Wk04IDBMMCA4WiIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjEiLz4KPC9zdmc+')]"></div>
+                            <div class="text-white font-bold text-2xl drop-shadow-md z-10 opacity-80">#${index + 1}</div>
+                        </div>
+                        <div class="prize-card w-full h-full">
+                            <div class="text-3xl mb-1">${prize.emoji}</div>
+                            <div class="text-xs font-bold leading-tight text-gray-800 line-clamp-2">${prize.name}</div>
+                            <div class="text-[10px] text-gray-500 mt-1 italic leading-tight px-1">${prize.desc}</div>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(scene);
+            });
+        }
+
+        function openBag(index) {
+            if (!gameActive || picksLeft <= 0) return;
+
+            const selectedBag = document.getElementById(`bayong-${index}`);
+            if (selectedBag.classList.contains('opened')) return;
+
+            // Logic
+            selectedBag.classList.add('opened');
+            const item = shuffledPrizes[index];
+            myHaul.push(item);
+            picksLeft--;
+
+            // Update UI
+            picksCount.innerText = picksLeft;
+            addToMiniHaul(item);
+            
+            // Check for Grand Prize for special confetti
+            if (item.name.includes("GRAND PRIZE")) {
+                triggerBigConfetti();
+            } else {
+                triggerConfetti();
+            }
+
+            // Check End
+            if (picksLeft === 0) {
+                gameActive = false;
+                document.querySelectorAll('.bayong:not(.opened)').forEach(el => el.classList.add('disabled'));
+                setTimeout(showResults, 1200);
+            }
+        }
+
+        function addToMiniHaul(item) {
+            // Remove placeholder if it exists
+            if (myHaul.length === 1) miniHaul.innerHTML = '';
+
+            const pill = document.createElement('div');
+            // Check if grand prize for special styling in mini haul
+            const isGrand = item.name.includes("GRAND PRIZE");
+            const borderClass = isGrand ? "border-yellow-400 bg-yellow-50" : "border-gray-200 bg-white";
+            
+            pill.className = `flex items-center gap-1 ${borderClass} border rounded-lg px-2 py-1 shadow-sm shrink-0 animate-bounce`;
+            pill.innerHTML = `<span class="text-lg">${item.emoji}</span><span class="text-xs font-bold truncate max-w-[80px]">${item.name}</span>`;
+            miniHaul.appendChild(pill);
+            // Scroll to end
+            miniHaul.scrollLeft = miniHaul.scrollWidth;
+        }
+
+        function showResults() {
+            const overlay = document.getElementById('celebration-overlay');
+            const modalContent = document.getElementById('modal-content');
+            const finalList = document.getElementById('final-list');
+
+            finalList.innerHTML = '';
+            myHaul.forEach((item, i) => {
+                const isGrand = item.name.includes("GRAND PRIZE");
+                const bgClass = isGrand ? "bg-yellow-200 border-yellow-300" : "bg-white border-gray-100";
+                const iconBg = isGrand ? "bg-yellow-400 text-white" : "bg-orange-100";
+
+                finalList.innerHTML += `
+                    <div class="item-row flex items-center gap-3 ${bgClass} p-2 rounded-lg shadow-sm border" style="animation-delay: ${i * 100}ms">
+                        <div class="${iconBg} w-10 h-10 rounded-full flex items-center justify-center text-2xl shrink-0">${item.emoji}</div>
+                        <div>
+                            <div class="font-bold text-gray-800 text-sm">${item.name}</div>
+                            <div class="text-xs text-gray-500 italic">${item.desc}</div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            overlay.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                overlay.classList.add('opacity-100');
+                modalContent.classList.add('scale-100');
+            });
+            triggerBigConfetti();
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        function triggerConfetti() {
+            // Simple burst
+            createParticles(20, false);
+        }
+
+        function triggerBigConfetti() {
+            // Big burst
+            createParticles(100, true);
+        }
+
+        function createParticles(count, isBig) {
+            const canvas = document.createElement('canvas');
+            canvas.style.position = 'fixed';
+            canvas.style.inset = '0';
+            canvas.style.pointerEvents = 'none';
+            canvas.style.zIndex = '100';
+            document.body.appendChild(canvas);
+            
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const particles = [];
+            const colors = ['#f87171', '#fbbf24', '#34d399', '#60a5fa', '#a78bfa'];
+
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: window.innerWidth / 2,
+                    y: window.innerHeight / 2,
+                    vx: (Math.random() - 0.5) * (isBig ? 30 : 15),
+                    vy: (Math.random() - 0.5) * (isBig ? 30 : 15) - 5,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    size: Math.random() * 8 + 4,
+                    rotation: Math.random() * 360,
+                    rotationSpeed: (Math.random() - 0.5) * 10,
+                    gravity: 0.6,
+                    drag: 0.95
+                });
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                let active = false;
+
+                particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += p.gravity;
+                    p.vx *= p.drag;
+                    p.rotation += p.rotationSpeed;
+
+                    if (p.y < canvas.height + 20) {
+                        active = true;
+                        ctx.save();
+                        ctx.translate(p.x, p.y);
+                        ctx.rotate(p.rotation * Math.PI / 180);
+                        ctx.fillStyle = p.color;
+                        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+                        ctx.restore();
+                    }
+                });
+
+                if (active) {
+                    requestAnimationFrame(animate);
+                } else {
+                    document.body.removeChild(canvas);
+                }
+            }
+            animate();
+        }
+
+        // Start
+        initGame();
+    </script>
+</body>
+</html>
